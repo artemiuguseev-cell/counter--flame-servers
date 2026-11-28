@@ -1,1 +1,188 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Counter Flame Servers</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#07111f;color:#eaf2ff;font-family:Arial,sans-serif}
+header{background:linear-gradient(110deg,#101f38,#172e50);padding:22px 16px;border-bottom:2px solid #d49b32}
+header h1{margin:0;color:#ffc34d;font-size:25px}
+header p{margin:7px 0 0;color:#a9bdd8}
+main{max-width:1000px;margin:auto;padding:18px}
+.panel{background:#101e32;border:1px solid #304968;border-radius:10px;padding:17px;margin-bottom:16px;box-shadow:0 5px 18px #0005}
+h2{color:#ffc34d;margin:0 0 14px;font-size:19px}
+input,select,button{width:100%;padding:12px;margin:6px 0;border-radius:6px;border:1px solid #405978;background:#091629;color:white;font-size:15px}
+button{background:#bd8428;border:0;color:#101522;font-weight:bold;cursor:pointer}
+button:hover{background:#e5ad43}
+.room{background:#0a1729;border:1px solid #354b68;border-left:4px solid #d69b35;border-radius:7px;padding:13px;margin-top:10px}
+.room strong{color:#ffc34d;font-size:17px}
+.meta{color:#a9bdd8;font-size:13px;margin:7px 0}
+.small{font-size:12px;color:#8299b7}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#status{color:#ffc34d;margin:10px 0}
+@media(max-width:550px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+<h1>🔥 COUNTER FLAME SERVERS</h1>
+<p>Игровой портал • Версия 3.1</p>
+</header>
 
+<main>
+<div class="panel">
+<h2>Поиск комнат</h2>
+<input id="search" placeholder="Название комнаты или код..." oninput="renderRooms()">
+<select id="mapFilter" onchange="renderRooms()">
+<option value="">Все карты</option>
+<option>Dust 2</option>
+<option>Mirage</option>
+<option>Inferno</option>
+<option>Vertigo</option>
+</select>
+<div id="status">Подключение к серверу...</div>
+</div>
+
+<div class="panel">
+<h2>＋ Создать комнату</h2>
+<input id="roomName" maxlength="35" placeholder="Название комнаты">
+<div class="row">
+<select id="roomMap">
+<option>Dust 2</option>
+<option>Mirage</option>
+<option>Inferno</option>
+<option>Vertigo</option>
+</select>
+<select id="roomMode">
+<option>Обычный</option>
+<option>Соревновательный</option>
+<option>Тренировка</option>
+</select>
+</div>
+<button onclick="createRoom()">Создать комнату</button>
+<p class="small">Комнаты отображаются на сайте в течение двух часов.</p>
+</div>
+
+<div class="panel">
+<h2>Список комнат</h2>
+<div id="rooms">Загрузка...</div>
+</div>
+
+<footer class="small" style="text-align:center;padding:20px">
+COUNTER FLAME SERVERS © 2026
+</footer>
+</main>
+
+<script>
+const SUPABASE_URL = "https://mxqgyxjnhcljplcntkyf.supabase.co";
+const SUPABASE_KEY = "sb_publishable_-y0_jEWgZAdg9EZzOs60TQ_qFJvWIMt";
+const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+let rooms = [];
+
+async function loadRooms(){
+ const status=document.getElementById("status");
+ status.textContent="Загружаем комнаты...";
+ const {data,error}=await db.from("rooms")
+  .select("id,name,map,mode,code,created_at,expires_at")
+  .gt("expires_at",new Date().toISOString())
+  .order("created_at",{ascending:false});
+
+ if(error){
+  status.textContent="Ошибка загрузки: "+error.message;
+  document.getElementById("rooms").textContent="Не удалось загрузить комнаты.";
+  return;
+ }
+ rooms=data||[];
+ status.textContent="Найдено комнат: "+rooms.length;
+ renderRooms();
+}
+
+function renderRooms(){
+ const search=document.getElementById("search").value.toLowerCase();
+ const map=document.getElementById("mapFilter").value;
+ const filtered=rooms.filter(r=>
+  (r.name||"").toLowerCase().includes(search)||
+  (r.code||"").toLowerCase().includes(search)
+ ).filter(r=>!map||r.map===map);
+
+ const container=document.getElementById("rooms");
+ if(!filtered.length){
+  container.textContent="Комнат пока нет. Создай первую!";
+  return;
+ }
+
+ container.innerHTML="";
+ filtered.forEach(r=>{
+  const card=document.createElement("div");
+  card.className="room";
+
+  const title=document.createElement("strong");
+  title.textContent=r.name||"Без названия";
+
+  const meta=document.createElement("div");
+  meta.className="meta";
+  meta.textContent="Карта: "+r.map+" • Режим: "+r.mode;
+
+  const code=document.createElement("div");
+  code.className="meta";
+  code.textContent="Код комнаты: "+r.code;
+
+  const copy=document.createElement("button");
+  copy.textContent="Скопировать код";
+  copy.onclick=()=>{
+   if(navigator.clipboard){
+    navigator.clipboard.writeText(r.code)
+     .then(()=>alert("Код скопирован!"))
+     .catch(()=>alert("Не удалось скопировать код"));
+   }else{
+    alert("Код комнаты: "+r.code);
+   }
+  };
+
+  card.append(title,meta,code,copy);
+  container.appendChild(card);
+ });
+}
+
+async function createRoom(){
+ const name=document.getElementById("roomName").value.trim();
+ const map=document.getElementById("roomMap").value;
+ const mode=document.getElementById("roomMode").value;
+
+ if(!name){
+  alert("Введи название комнаты");
+  return;
+ }
+
+ const code=Math.random().toString(36).substring(2,8).toUpperCase();
+ const now=new Date();
+ const expires=new Date(now.getTime()+2*60*60*1000);
+
+ const {error}=await db.from("rooms").insert({
+  name:name,
+  map:map,
+  mode:mode,
+  code:code,
+  created_at:now.toISOString(),
+  expires_at:expires.toISOString()
+ });
+
+ if(error){
+  alert("Ошибка создания: "+error.message);
+  return;
+ }
+
+ document.getElementById("roomName").value="";
+ alert("Комната создана! Код: "+code);
+ loadRooms();
+}
+
+loadRooms();
+setInterval(loadRooms,30000);
+</script>
+</body>
+  </html>
